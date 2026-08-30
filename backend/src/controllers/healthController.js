@@ -16,7 +16,8 @@ const checkDatabase = async () => {
     };
 
     if (state === 1) {
-      await mongoose.connection.db.admin().ping();
+      // Use command({ ping: 1 }) on the current db instead of admin() which might hang or fail due to privileges
+      await mongoose.connection.db.command({ ping: 1 });
       return {
         status: 'up',
         state: states[state],
@@ -58,6 +59,7 @@ const checkRedis = async () => {
 };
 
 const healthCheck = async (req, res) => {
+  console.log("HEALTH CHECK CALLED");
   try {
     const [database, redis] = await Promise.all([
       checkDatabase(),
