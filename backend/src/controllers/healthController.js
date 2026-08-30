@@ -40,6 +40,9 @@ const checkDatabase = async () => {
 const checkRedis = async () => {
   try {
     const redisClient = getRedisClient();
+    if (!redisClient) {
+      return { status: 'down', error: 'Redis is disabled/unavailable' };
+    }
     await redisClient.ping();
     return {
       status: 'up',
@@ -83,8 +86,8 @@ const healthCheck = async (req, res) => {
       },
     };
 
+    // Redis is optional, so we don't require it to be 'up' for the app to be healthy
     const isHealthy = database.status === 'up' && 
-                     redis.status === 'up' && 
                      circuitBreakers.healthy &&
                      featureFlagsHealth.criticalFeaturesEnabled;
     
