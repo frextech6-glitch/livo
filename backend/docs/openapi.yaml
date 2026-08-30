@@ -1,0 +1,940 @@
+openapi: 3.0.3
+info:
+  title: Livo Streaming App - Admin API
+  description: |
+    Complete Admin API documentation for the Livo live streaming platform.
+    
+    ## Authentication
+    All endpoints (except `/admin/auth/login`) require Bearer JWT authentication with admin privileges.
+    
+    ## Base URL
+    `http://localhost:3000/api`
+    
+    ## Rate Limiting
+    API requests are subject to rate limiting. Contact support for details.
+  version: 1.0.0
+  contact:
+    name: Livo API Support
+    email: support@livo.app
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development server
+  - url: https://api.livo.app
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: Admin authentication endpoints
+  - name: User Management
+    description: User administration and activity tracking
+  - name: Stream Monitoring
+    description: Live stream monitoring and control
+  - name: Financial Tracking
+    description: Revenue, diamonds, withdrawals, and transactions
+  - name: Analytics
+    description: Platform analytics and insights
+  - name: Report Handling
+    description: User report management and resolution
+  - name: Content Moderation
+    description: Keyword filtering and moderation logs
+
+security:
+  - BearerAuth: []
+
+paths:
+  /admin/auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Admin login
+      description: Authenticate an admin user with email and password. Returns JWT token with admin privileges.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: admin@livo.app
+                password:
+                  type: string
+                  format: password
+                  example: securePassword123
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    description: JWT Bearer token
+                  admin:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      email:
+                        type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /admin/auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Admin logout
+      description: Invalidate the current admin session (client should discard the token)
+      responses:
+        '200':
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /admin/users:
+    get:
+      tags:
+        - User Management
+      summary: Get all users with filters
+      description: Retrieve paginated list of users with search and filtering capabilities
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          description: Search by display name, email, or phone number
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Filter by user status
+          schema:
+            type: string
+            enum: [active, blocked]
+        - name: isHost
+          in: query
+          description: Filter by host status
+          schema:
+            type: string
+            enum: ['true', 'false']
+      responses:
+        '200':
+          description: Users retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserSummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /admin/users/{userId}:
+    get:
+      tags:
+        - User Management
+      summary: Get user details
+      description: Get detailed information about a specific user including statistics
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: User ID
+      responses:
+        '200':
+          description: User details retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/UserDetails'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    put:
+      tags:
+        - User Management
+      summary: Update user
+      description: Update user information including display name, email, status, and permissions
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                email:
+                  type: string
+                  format: email
+                phoneNumber:
+                  type: string
+                bio:
+                  type: string
+                  maxLength: 500
+                profilePictureUrl:
+                  type: string
+                  format: uri
+                isBlocked:
+                  type: boolean
+                isHost:
+                  type: boolean
+                isAdmin:
+                  type: boolean
+      responses:
+        '200':
+          description: User updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/UserDetails'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /admin/users/{userId}/activity:
+    get:
+      tags:
+        - User Management
+      summary: Get user activity
+      description: Get comprehensive activity logs for a user including logins, transactions, reports, and streams
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: type
+          in: query
+          description: Activity type filter
+          schema:
+            type: string
+            enum: [all, login, transaction, stream, report]
+      responses:
+        '200':
+          description: Activity logs retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  activityLogs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActivityLog'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  summary:
+                    type: object
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /admin/streams:
+    get:
+      tags:
+        - Stream Monitoring
+      summary: Get all streams with filters
+      description: Retrieve streams with status filter, search, and date range
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          description: Stream status filter
+          schema:
+            type: string
+            enum: [active, ended, terminated]
+        - name: search
+          in: query
+          description: Search by stream title
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          description: Filter streams starting from this date (ISO 8601)
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          description: Filter streams ending before this date (ISO 8601)
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Streams retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  streams:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StreamSummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /admin/streams/flagged:
+    get:
+      tags:
+        - Stream Monitoring
+      summary: Get flagged streams
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending_review, reviewed, action_taken]
+      responses:
+        '200':
+          description: Flagged streams retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  streams:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FlaggedStream'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /admin/streams/{streamId}:
+    get:
+      tags:
+        - Stream Monitoring
+      summary: Get stream details
+      parameters:
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Stream details retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stream:
+                    $ref: '#/components/schemas/StreamDetails'
+
+  /admin/streams/{streamId}/chat:
+    get:
+      tags:
+        - Stream Monitoring
+      summary: Get stream chat messages
+      parameters:
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+            maximum: 200
+      responses:
+        '200':
+          description: Chat messages retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChatMessage'
+                  total:
+                    type: integer
+
+  /admin/streams/{streamId}/terminate:
+    post:
+      tags:
+        - Stream Monitoring
+      summary: Terminate an active stream
+      parameters:
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Stream terminated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  statistics:
+                    type: object
+
+  /admin/streams/{streamId}/flag:
+    post:
+      tags:
+        - Stream Monitoring
+      summary: Flag a stream for review
+      parameters:
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Stream flagged successfully
+
+  /admin/analytics/revenue:
+    get:
+      tags:
+        - Financial Tracking
+      summary: Get revenue analytics
+      description: Calculate total revenue from coin purchases with period breakdowns
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: monthly
+      responses:
+        '200':
+          description: Revenue analytics retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueAnalytics'
+
+  /admin/analytics/diamonds:
+    get:
+      tags:
+        - Financial Tracking
+      summary: Get diamonds analytics
+      description: Calculate total diamonds earned by hosts
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: groupBy
+          in: query
+          schema:
+            type: string
+            enum: [host, type]
+            default: host
+      responses:
+        '200':
+          description: Diamonds analytics retrieved
+
+  /admin/withdrawals:
+    get:
+      tags:
+        - Financial Tracking
+      summary: Get withdrawal requests
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected, processing, completed]
+        - name: userId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Withdrawals retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      withdrawals:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Withdrawal'
+                      pagination:
+                        $ref: '#/components/schemas/Pagination'
+                      summary:
+                        type: object
+
+  /admin/withdrawals/{withdrawalId}:
+    put:
+      tags:
+        - Financial Tracking
+      summary: Update withdrawal status
+      description: Approve, reject, or update status of withdrawal request
+      parameters:
+        - name: withdrawalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum: [approved, rejected, processing, completed]
+                notes:
+                  type: string
+                paymentMethod:
+                  type: string
+                paymentDetails:
+                  type: object
+      responses:
+        '200':
+          description: Withdrawal updated successfully
+
+  /admin/transactions:
+    get:
+      tags:
+        - Financial Tracking
+      summary: Get transactions with filters
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: userId
+          in: query
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: currency
+          in: query
+          schema:
+            type: string
+            enum: [coins, diamonds, USD]
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: minAmount
+          in: query
+          schema:
+            type: number
+        - name: maxAmount
+          in: query
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Transactions retrieved successfully
+
+  /admin/analytics/users:
+    get:
+      tags:
+        - Analytics
+      summary: Get user analytics
+      description: Total users and growth trends
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: monthly
+      responses:
+        '200':
+          description: User analytics retrieved
+
+  /admin/analytics/streams:
+    get:
+      tags:
+        - Analytics
+      summary: Get stream analytics
+      description: Active stream count and historical data
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: monthly
+      responses:
+        '200':
+          description: Stream analytics retrieved
+
+  /admin/analytics/engagement:
+    get:
+      tags:
+        - Analytics
+      summary: Get engagement analytics
+      description: Daily active users and session duration
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: daily
+      responses:
+        '200':
+          description: Engagement analytics retrieved
+
+  /admin/analytics/export:
+    get:
+      tags:
+        - Analytics
+      summary: Export analytics data
+      description: Export analytics as CSV
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [users, streams, engagement, revenue, diamonds]
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: monthly
+      responses:
+        '200':
+          description: CSV file download
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /admin/reports:
+    get:
+      tags:
+        - Report Handling
+      summary: Get all reports
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, under_review, resolved, dismissed]
+        - name: reporterId
+          in: query
+          schema:
+            type: string
+        - name: reportedUserId
+          in: query
+          schema:
+            type: string
+        - name: reason
+          in: query
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Reports retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Report'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /admin/reports/{reportId}:
+    get:
+      tags:
+        - Report Handling
+      summary: Get report details
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Report details retrieved
+    put:
+      tags:
+        - Report Handling
+      summary: Update report status
+      description: Resolve or dismiss a report and optionally apply actions to the reported user
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [pending, under_review, resolved, dismissed]
+                action:
+                  type: string
+                  enum: [warning, suspension, ban]
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Report updated successfully
+
+  /admin/moderation/keywords:
+    get:
+      tags:
+        - Content Moderation
+      summary: Get moderation keywords
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [block, warn, flag]
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high, critical]
+        - name: isActive
+          in: query
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Keywords retrieved
+    post:
+      tags:
+        - Content Moderation
+      summary: Create moderation keyword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - keyword
+                - action
+              properties:
+                keyword:
+                  type: string
+                action:
+                  type: string
+                  enum: [block, warn, flag]
+                severity:
+                  type: string
+                  enum: [low, medium, high, critical]
+                  default: medium
+                category:
+                  type: string
+                  default: other
+      responses:
+        '201':
+          description: Keyword created successfully
+
+  /admin/moderation/keywords/{keywordId}:
+    put:
+      tags:
+        - Content Moderation
+      summary: Update moderation keyword
+      parameters:
+        - name: keywordId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum: [block, warn, flag]
+                severity:
+                  type: string
+                  enum: [low, medium, high, critical]
+                category:
+                  type: string
+                isActive:
